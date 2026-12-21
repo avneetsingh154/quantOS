@@ -1,0 +1,8 @@
+﻿[package]
+name = "pipeline-test"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+ringbuf = { path = "../ringbuf" }
+risk-core = { path = "../risk-core" }
