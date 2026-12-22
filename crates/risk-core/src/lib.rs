@@ -66,4 +66,105 @@ mod tests {
         );
         assert_eq!(engine.position, 150);
     }
+
+    #[test]
+    fn boundary_values_are_accepted() {
+        let mut engine = RiskEngine {
+            max_order_qty: 100,
+            max_abs_position: 150,
+            position: 50,
+        };
+
+        assert_eq!(
+            engine.check_and_reserve(OrderIntent {
+                symbol_id: 1,
+                qty: 100,
+                price_ticks: 10_000,
+            }),
+            Ok(())
+        );
+        assert_eq!(engine.position, 150);
+
+        let mut exact_order_limit = RiskEngine {
+            max_order_qty: 100,
+            max_abs_position: 150,
+            position: 0,
+        };
+        assert_eq!(
+            exact_order_limit.check_and_reserve(OrderIntent {
+                symbol_id: 1,
+                qty: 100,
+                price_ticks: 10_000,
+            }),
+            Ok(())
+        );
+        assert_eq!(exact_order_limit.position, 100);
+    }
+
+    #[test]
+    fn rejected_orders_do_not_change_position() {
+        let cases = [
+            (
+                RiskEngine {
+                    max_order_qty: 100,
+                    max_abs_position: 150,
+                    position: 0,
+                },
+                OrderIntent { symbol_id: 1, qty: 0, price_ticks: 10_000 },
+                RiskReject::InvalidQty,
+            ),
+            (
+                RiskEngine {
+                    max_order_qty: 100,
+                    max_abs_position: 150,
+                    position: 0,
+                },
+                OrderIntent { symbol_id: 1, qty: -1, price_ticks: 10_000 },
+                RiskReject::InvalidQty,
+            ),
+            (
+                RiskEngine {
+                    max_order_qty: 100,
+                    max_abs_position: 150,
+                    position: 0,
+                },
+                OrderIntent { symbol_id: 1, qty: 101, price_ticks: 10_000 },
+                RiskReject::ExceedsMaxOrderSize,
+            ),
+            (
+                RiskEngine {
+                    max_order_qty: 100,
+                    max_abs_position: 150,
+                    position: 150,
+                },
+                OrderIntent { symbol_id: 1, qty: 1, price_ticks: 10_000 },
+                RiskReject::ExceedsPositionCap,
+            ),
+        ];
+
+        for (mut engine, intent, expected) in cases {
+            let original_position = engine.position;
+            assert_eq!(engine.check_and_reserve(intent), Err(expected));
+            assert_eq!(engine.position, original_position);
+        }
+    }
+
+    #[test]
+    fn exact_limits_and_saturating_position_are_safe() {
+        let mut engine = RiskEngine {
+            max_order_qty: 100,
+            max_abs_position: 150,
+            position: 50,
+        };
+        engine.position = i64::MAX;
+        assert_eq!(
+            engine.check_and_reserve(OrderIntent {
+                symbol_id: 1,
+                qty: 1,
+                price_ticks: 10_000,
+            }),
+            Err(RiskReject::ExceedsPositionCap)
+        );
+        assert_eq!(engine.position, i64::MAX);
+    }
 }
